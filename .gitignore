@@ -1,0 +1,21 @@
+# 构建产物
+dist/
+build/
+*.spec
+
+# WorkBuddy 项目数据
+.workbuddy/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 临时文件
+*.log
+启动错误日志.txt
+extracted_icon*.png
+
+# 编辑器
+.idea/
+.vscode/
+.DS_Store
