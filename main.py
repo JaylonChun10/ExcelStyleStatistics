@@ -1130,11 +1130,7 @@ def save_screenshots(input_file, func_id, screenshot_paths):
 # ============================================================
 # 版本信息与在线更新
 # ============================================================
-APP_VERSION = "1.0.0"
-GITHUB_REPO = "JaylonChun10/ExcelStyleStatistics"
-# 最新版本信息地址（GitHub raw），用于启动时检查更新
-VERSION_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/version.json"
-RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
+from updater import APP_VERSION, install_update_button
 
 
 # ============================================================
@@ -1286,7 +1282,7 @@ def build_gui():
     # 注意：必须先创建根窗口，再初始化 ttk 样式。
     # 否则 ttk.Style() 会隐式创建另一个默认 Tk 根窗口，导致出现空白「tk」窗口。
     root = tk.Tk()
-    root.title("Excel款式统计工具")
+    root.title(f"Excel款式统计工具 v{APP_VERSION}")
     root.geometry("860x700")
     root.minsize(820, 660)
     root.configure(bg=_C["bg"])
@@ -1486,6 +1482,8 @@ def build_gui():
     footer = tk.Frame(root, bg=_C["bg"])
     footer.pack(fill="x", padx=16, pady=(8, 12))
 
+    install_update_button(root, footer)
+
     def open_tugemiao(event=None):
         import webbrowser
         webbrowser.open("https://tugemiao.junlistudio.com/")
@@ -1500,37 +1498,6 @@ def build_gui():
     ad.bind("<Button-1>", open_tugemiao)
 
     return root
-
-
-def _check_update(root):
-    """后台检查 GitHub 最新版本，有新版则提示下载。"""
-    import json
-    import urllib.request
-
-    def worker():
-        try:
-            req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "ExcelStyleStatistics"})
-            with urllib.request.urlopen(req, timeout=6) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            latest = data.get("version", "")
-            if latest and latest != APP_VERSION:
-                note = data.get("note", "")
-                msg = f"发现新版本 v{latest}\n当前版本：v{APP_VERSION}"
-                if note:
-                    msg += f"\n\n更新说明：{note}"
-                root.after(0, lambda: _show_update(root, msg))
-        except Exception:
-            # 网络失败、无新版等情况静默忽略
-            pass
-
-    threading.Thread(target=worker, daemon=True).start()
-
-
-def _show_update(root, msg):
-    from tkinter import messagebox
-    if messagebox.askyesno("发现新版本", msg + "\n\n是否前往下载？"):
-        import webbrowser
-        webbrowser.open(RELEASES_URL)
 
 
 def main():
@@ -1548,8 +1515,6 @@ def main():
         except Exception:
             pass
         return
-    # 启动后延迟 1 秒后台检查更新（不阻塞界面）
-    root.after(1000, lambda: _check_update(root))
     root.mainloop()
 
 

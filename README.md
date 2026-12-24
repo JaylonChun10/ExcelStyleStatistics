@@ -13,13 +13,13 @@
 ## 环境要求
 
 - Windows 系统
-- 源码运行需 Python 3.8+ 及依赖：`openpyxl`、`Pillow`
+- 源码运行需 Python 3.11 及依赖：`openpyxl`、`Pillow`
 
 ## 使用方式
 
 ### 直接运行（推荐）
 
-下载 `dist` 目录下的 `Excel款式统计工具.exe`（或 Releases 中的最新版），双击运行即可，无需安装 Python 环境。
+从 [最新正式版](https://github.com/JaylonChun10/ExcelStyleStatistics/releases/latest) 下载 `ExcelStyleStatistics.exe`，双击运行即可，无需安装 Python 环境。
 
 ### 源码运行
 
@@ -28,36 +28,19 @@ pip install openpyxl Pillow
 python main.py
 ```
 
-### 打包
+### Windows 本地打包
 
-```bash
-pip install pyinstaller
-pyinstaller --noconfirm --clean --onefile --noconsole \
-  --icon app_icon.ico --add-data "app_icon.ico;." \
-  --name "Excel款式统计工具" main.py
+```powershell
+python -m pip install pyinstaller
+python -m unittest -v
+python -m PyInstaller --onefile --noconsole --icon app_icon.ico --add-data "app_icon.ico;." --add-data "version.json;." --name ExcelStyleStatistics main.py
 ```
 
-## 更新机制
+## 更新与发布
 
-软件启动后会在后台自动检查 GitHub 上的 `version.json`，若发现新版本会弹窗提示，用户可选择前往 [Releases](https://github.com/JaylonChun10/ExcelStyleStatistics/releases) 下载更新。
+从 1.1.0 起，程序启动一秒后在后台读取 GitHub 最新正式版，也可以在左下角点击「检查更新」。只有版本高于本机且附件已上传，才会提示下载。确认后浏览器下载 EXE，退出旧版后运行新文件。网络异常时仍可统计，手动检查会显示错误。
 
-发布新版本时，需同步更新：
-
-1. `main.py` 中的 `APP_VERSION`
-2. 根目录 `version.json` 中的 `version` 字段
-
-两者不一致时，用户启动即会收到更新提示。
-
-## 项目结构
-
-```
-.
-├── main.py            # 主程序（GUI + 统计逻辑 + 更新检查）
-├── version.json       # 最新版本信息（供更新检查）
-├── app_icon.ico       # 应用图标
-├── README.md          # 项目说明
-└── dist/              # 打包产物（构建生成）
-```
+发布时只需递增根目录 `version.json` 的三段数字版本号并填写 `note`，随代码推送到 `main`。GitHub Actions 的 Windows Release 工作流会测试、打包并以 `v版本号` 创建 Release。构建失败可在 Actions 重试。已发布的版本请使用新版本号。1.0.0 客户端仍读取主分支文件，可能在构建完成前提示更新。
 
 ## 许可证
 

@@ -1,0 +1,36 @@
+name: Windows Release
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: windows-release
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate version and prepare notes
+        shell: pwsh
+        run: |
+          $meta = Get-Content -Raw version.json | ConvertFrom-Json
+          if ($meta.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid version' }
+          "TAG=v$($meta.version)" >> $env:GITHUB_ENV
+          $meta.note | Set-Content release-notes.txt -Encoding utf8
+      - run: python -m pip install openpyxl==3.1.5 Pillow==13.0.0 pyinstaller==6.22.3
+      - run: python -m unittest -v
+      - run: python -m PyInstaller --noconfirm --onefile --noconsole --icon app_icon.ico --add-data "app_icon.ico;." --add-data "version.json;." --name ExcelStyleStatistics main.py
+      - name: Publish Windows executable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:TAG dist/ExcelStyleStatistics.exe --target $env:GITHUB_SHA --title "Excel款式统计工具 $env:TAG" --notes-file release-notes.txt
