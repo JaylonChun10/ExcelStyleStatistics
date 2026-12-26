@@ -1,4 +1,6 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,7 +27,9 @@ class SummaryTests(unittest.TestCase):
                 self.assertIn(name, path.name)
                 for keyword in (None, "款", "抵消款"):
                     with self.subTest(name=name, keyword=keyword):
-                        summarize(source, path, keyword)
+                        with redirect_stdout(StringIO()) as log:
+                            summarize(source, path, keyword)
+                        self.assertIn(name, log.getvalue())
                         result = load_workbook(path, read_only=True)
                         try:
                             if keyword == "抵消款":
