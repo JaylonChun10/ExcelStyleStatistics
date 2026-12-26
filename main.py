@@ -2,8 +2,8 @@
 """
 Excel款式统计工具 —— 三合一
 功能一：款式统计（纯颜色分类）
-功能二：统计未发款式销量
-功能三：统计未申请退款款式销量
+功能二：未发货款式统计
+功能三：未申退款式统计
 
 整合自三个独立脚本，逻辑保持一致，仅做速度与依赖优化。
 依赖仅 openpyxl，无 pandas / numpy。
@@ -385,7 +385,7 @@ def transform_to_target_format(input_file, output_file, style_filter=None):
 
 
 # ============================================================
-# 功能二：统计未发款式销量
+# 功能二：未发货款式统计
 # ============================================================
 def _parse_spec_ship(raw_value):
     """未发款式：尺寸 + 特殊规格（定做/靠背套/加大）"""
@@ -421,7 +421,7 @@ def _parse_spec_ship(raw_value):
 
 
 def _summarize_ship(input_file, output_file, style_filter=None):
-    """功能二：统计未发款式销量（状态+退款状态+实称重量=0，过滤款式总计<3）"""
+    """功能二：未发货款式统计（状态+退款状态+实称重量=0，仅输出款式总计 ≥ 1 的款式）"""
     input_file = Path(input_file)
     keywords = parse_style_filter(style_filter)
     if not input_file.is_file():
@@ -508,20 +508,18 @@ def _summarize_ship(input_file, output_file, style_filter=None):
     _write_summary_result(
         input_file, output_file,
         style_order, colors_by_style, aggregated, original_label_by_key, style_totals,
-        min_total=0 if keywords else 3,
-        min_total_msg="没有款式总计达到 3，未输出款式明细。",
     )
 
     recognized_total = sum(style_totals.values())
-    print(f"[未发销量] 汇总完成：{Path(output_file).resolve()}")
-    print(f"[未发销量] 已识别行数：{included_rows}，数量合计：{display_number(recognized_total)}")
-    print(f"[未发销量] 状态跳过：{skipped_status_rows}，退款状态跳过：{skipped_refund_status_rows}，"
+    print(f"[未发货款式统计] 汇总完成：{Path(output_file).resolve()}")
+    print(f"[未发货款式统计] 已识别行数：{included_rows}，数量合计：{display_number(recognized_total)}")
+    print(f"[未发货款式统计] 状态跳过：{skipped_status_rows}，退款状态跳过：{skipped_refund_status_rows}，"
           f"实称重量跳过：{skipped_actual_weight_rows}，规格无法识别：{skipped_rows}")
     return str(Path(output_file).resolve())
 
 
 # ============================================================
-# 功能三：统计未申请退款款式销量
+# 功能三：未申退款式统计
 # ============================================================
 def _find_color_match(parts):
     for index in range(len(parts) - 1, 0, -1):
@@ -619,7 +617,7 @@ def _parse_spec_refund(raw_value):
 
 
 def _summarize_refund(input_file, output_file, style_filter=None):
-    """功能三：统计未申请退款款式销量（排除关键词，过滤款式总计<=5）"""
+    """功能三：未申退款式统计（排除关键词，仅输出款式总计 ≥ 1 的款式）"""
     input_file = Path(input_file)
     keywords = parse_style_filter(style_filter)
     if not input_file.is_file():
@@ -703,14 +701,12 @@ def _summarize_refund(input_file, output_file, style_filter=None):
     _write_summary_result(
         input_file, output_file,
         style_order, colors_by_style, aggregated, original_label_by_key, style_totals,
-        min_total=0 if keywords else 6,
-        min_total_msg="没有款式总计大于 5，未输出款式明细。",
     )
 
     recognized_total = sum(style_totals.values())
-    print(f"[未退款销量] 汇总完成：{Path(output_file).resolve()}")
-    print(f"[未退款销量] 已识别行数：{included_rows}，数量合计：{display_number(recognized_total)}")
-    print(f"[未退款销量] 状态跳过：{skipped_status_rows}，退款状态跳过：{skipped_refund_status_rows}，"
+    print(f"[未申退款式统计] 汇总完成：{Path(output_file).resolve()}")
+    print(f"[未申退款式统计] 已识别行数：{included_rows}，数量合计：{display_number(recognized_total)}")
+    print(f"[未申退款式统计] 状态跳过：{skipped_status_rows}，退款状态跳过：{skipped_refund_status_rows}，"
           f"关键词排除：{skipped_keyword_rows}，规格无法识别：{skipped_rows}")
     return str(Path(output_file).resolve())
 
@@ -719,8 +715,7 @@ def _summarize_refund(input_file, output_file, style_filter=None):
 # 输出写入（功能二/三共用）
 # ============================================================
 def _write_summary_result(input_file, output_file, style_order, colors_by_style,
-                          aggregated, original_label_by_key, style_totals,
-                          min_total, min_total_msg):
+                          aggregated, original_label_by_key, style_totals):
     output_file = Path(output_file)
     by_style_color = defaultdict(lambda: defaultdict(list))
     for (style, color, size_suffix), quantity in aggregated.items():
@@ -730,7 +725,7 @@ def _write_summary_result(input_file, output_file, style_order, colors_by_style,
             "quantity": quantity,
         })
 
-    export_styles = [s for s in style_order if style_totals[s] >= min_total]
+    export_styles = [s for s in style_order if style_totals[s] >= 1]
 
     output_wb = Workbook()
     output_wb.remove(output_wb.active)
@@ -814,7 +809,7 @@ def _write_summary_result(input_file, output_file, style_order, colors_by_style,
 
     if not export_styles:
         ws = output_wb.create_sheet("无符合条件款式")
-        ws["A1"] = min_total_msg
+        ws["A1"] = "没有款式总计达到 1，未输出款式明细。"
         ws["A1"].font = _HEADER_FONT
         ws.column_dimensions["A"].width = 38
 
@@ -827,8 +822,8 @@ def _write_summary_result(input_file, output_file, style_order, colors_by_style,
 # ============================================================
 FUNC_MAP = {
     1: ("款式统计", transform_to_target_format),
-    2: ("统计未发款式销量", _summarize_ship),
-    3: ("统计未申请退款款式销量", _summarize_refund),
+    2: ("未发货款式统计", _summarize_ship),
+    3: ("未申退款式统计", _summarize_refund),
 }
 
 
@@ -862,7 +857,7 @@ def run_task(func_id, input_file, output_file, style_filter=None, do_screenshot=
 def default_output_path(input_file, func_id):
     """根据源文件路径生成默认输出路径（与源文件同目录）"""
     src = Path(input_file)
-    prefix = {1: "款式统计", 2: "统计未发款式销量", 3: "统计未申请退款款式销量"}[func_id]
+    prefix = FUNC_MAP[func_id][0]
     return str(src.with_name(f"{prefix}_{src.stem}.xlsx"))
 
 
@@ -1105,7 +1100,7 @@ def save_screenshots(input_file, func_id, screenshot_paths):
     返回 (dir_or_file, message)
     """
     src = Path(input_file)
-    prefix = {1: "款式统计", 2: "统计未发款式销量", 3: "统计未申请退款款式销量"}[func_id]
+    prefix = FUNC_MAP[func_id][0]
 
     if len(screenshot_paths) == 0:
         return None, "没有可截图的 sheet。"
@@ -1326,10 +1321,10 @@ def build_gui():
     func_defs = [
         ("款式统计", 1,
          "无额外筛选，直接按「款式 + 颜色」分类统计全部数据（颜色自动去除尺寸、括号说明）。"),
-        ("未发款式销量", 2,
-         "状态 ∈ {发货中、已发货、异常、已付款待审核}，且退款状态 = 未申请退款，且实称重量 = 0；款式总计 ≥ 3 才输出。"),
-        ("未申请退款销量", 3,
-         "状态 ∈ {发货中、已发货、异常、已付款待审核}，且退款状态 = 未申请退款；排除含关键词（定做、枕套、吊牌、定制、枕芯）的规格；款式总计 > 5 才输出。"),
+        (FUNC_MAP[2][0], 2,
+         "状态 ∈ {发货中、已发货、异常、已付款待审核}，且退款状态 = 未申请退款，且实称重量 = 0；款式总计 ≥ 1 才输出。"),
+        (FUNC_MAP[3][0], 3,
+         "状态 ∈ {发货中、已发货、异常、已付款待审核}，且退款状态 = 未申请退款；排除含关键词（定做、枕套、吊牌、定制、枕芯）的规格；款式总计 ≥ 1 才输出。"),
     ]
 
     # 顶部卡片容器
