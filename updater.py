@@ -14,21 +14,58 @@ def version_key(version):
     if not re.fullmatch(r"v?\d+\.\d+\.\d+", version): raise ValueError("版本号格式无效")
     return tuple(map(int, version.lstrip("v").split(".")))
 
+MANIFEST = f"{RELEASES}/latest/download/update.json"
+VERSION_HINT = f"https://raw.githubusercontent.com/{REPO}/main/version.json"
+
+
+def _read_json(url):
+    req = Request(url, headers={"User-Agent": f"ExcelStyleStatistics/{APP_VERSION}",
+                                "Cache-Control": "no-cache"})
+    with urlopen(req, timeout=10) as response:
+        data = json.loads(response.read(65537))
+    if not isinstance(data, dict):
+        raise ValueError("版本信息无效")
+    return data
+
+
+def _version(data):
+    value = data.get("version")
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", value):
+        raise ValueError("版本号无效")
+    return value
+
+
+def _release(data, expected=None):
+    version = _version(data)
+    if expected is not None and version != expected:
+        raise ValueError("版本清单不匹配")
+    digest = data.get("sha256")
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("缺少有效的 SHA-256 校验值")
+    if version_key(version) <= version_key(APP_VERSION):
+        return None
+    tag = f"v{version}"
+    return tag, str(data.get("note", ""))[:500], f"{RELEASES}/download/{tag}/{ASSET}", "sha256:" + digest
+
+
 def check_release():
-    req = Request(f"https://api.github.com/repos/{REPO}/releases/latest", headers={"User-Agent": f"ExcelStyleStatistics/{APP_VERSION}"})
-    with urlopen(req, timeout=8) as response: data = json.load(response)
-    if data["draft"] or data["prerelease"]: return None
-    tag = data["tag_name"]
-    if version_key(tag) <= version_key(APP_VERSION): return None
-    asset = next((a for a in data["assets"] if a.get("name") == ASSET and a.get("state") == "uploaded" and a.get("size", 0) > 0), None)
-    if not asset: raise ValueError("新版程序尚未上传完成，请稍后重试。")
-    return tag, (data.get("body") or "").strip()[:500], asset["browser_download_url"], asset.get("digest")
+    try:
+        return _release(_read_json(MANIFEST))
+    except (OSError, ValueError):
+        # The branch may be ahead of the build. Only trust a published attachment.
+        try:
+            version = _version(_read_json(VERSION_HINT))
+            url = f"{RELEASES}/download/v{version}/update.json"
+            return _release(_read_json(url), version)
+        except (OSError, ValueError) as error:
+            raise RuntimeError("暂时无法获取正式版信息，请检查网络或代理，稍后重试。") from error
+
 
 def _download(url, expected_digest):
     if not getattr(sys, "frozen", False): raise RuntimeError("当前为源码运行，请使用 Windows EXE 运行自动升级。")
     target = Path(sys.executable).resolve()
-    if target.name.lower() != ASSET.lower(): raise RuntimeError("当前程序文件名不是标准升级文件。")
-    part = Path(tempfile.gettempdir()) / f"{ASSET}.{os.getpid()}.download"
+    with tempfile.NamedTemporaryFile(dir=target.parent, suffix=".download", delete=False) as temp:
+        part = Path(temp.name)
     try:
         digest = sha256()
         with urlopen(Request(url, headers={"User-Agent": f"ExcelStyleStatistics/{APP_VERSION}"}), timeout=60) as response, part.open("wb") as output:
@@ -36,7 +73,8 @@ def _download(url, expected_digest):
                 chunk = response.read(1024 * 1024)
                 if not chunk: break
                 output.write(chunk); digest.update(chunk)
-        if expected_digest and expected_digest.startswith("sha256:") and f"sha256:{digest.hexdigest()}" != expected_digest: raise RuntimeError("新版文件校验失败，已取消升级。")
+        if f"sha256:{digest.hexdigest()}" != expected_digest:
+            raise RuntimeError("新版文件校验失败，已取消升级。")
         if part.stat().st_size < 1024 * 1024: raise RuntimeError("下载文件异常，已取消升级。")
         return part, target
     except Exception: part.unlink(missing_ok=True); raise
@@ -47,11 +85,16 @@ def _replace_and_restart(part, target):
 :wait
 tasklist /FI "PID eq {os.getpid()}" 2>NUL | find "{os.getpid()}" >NUL
 if not errorlevel 1 (timeout /t 1 /nobreak >NUL & goto wait)
-move /Y "{part}" "{target}" >NUL
-start "" "{target}"
+for /L %%i in (1,1,30) do (
+    move /Y "%UPDATE_PART%" "%UPDATE_TARGET%" >NUL 2>&1 && goto done
+    ping -n 2 127.0.0.1 >NUL
+)
+:done
+start "" "%UPDATE_TARGET%"
 del "%~f0"
 ''', encoding="mbcs")
-    subprocess.Popen(["cmd.exe", "/d", "/c", str(script)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True)
+    subprocess.Popen(["cmd.exe", "/d", "/c", str(script)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), close_fds=True,
+                     env=dict(os.environ, UPDATE_PART=str(part), UPDATE_TARGET=str(target), PYINSTALLER_RESET_ENVIRONMENT="1"))
     os._exit(0)
 
 def install_update(root, url, digest): _replace_and_restart(*_download(url, digest))

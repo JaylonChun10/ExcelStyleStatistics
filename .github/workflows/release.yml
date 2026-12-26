@@ -33,4 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:TAG dist/ExcelStyleStatistics.exe --target $env:GITHUB_SHA --title "Excel款式统计工具 $env:TAG" --notes-file release-notes.txt
+          $metadata = Get-Content -Raw version.json | ConvertFrom-Json
+          $hash = (Get-FileHash dist/ExcelStyleStatistics.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          @{ version = $metadata.version; note = $metadata.note; sha256 = $hash } | ConvertTo-Json | Set-Content dist/update.json -Encoding utf8
+          gh release create $env:TAG dist/ExcelStyleStatistics.exe dist/update.json --target $env:GITHUB_SHA --title "Excel款式统计工具 $env:TAG" --notes-file release-notes.txt
