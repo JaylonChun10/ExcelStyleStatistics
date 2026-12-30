@@ -193,6 +193,20 @@ def autofit_columns(ws):
 # ============================================================
 # 功能一：款式统计（纯颜色分类）
 # ============================================================
+def _parse_compact_spec(text):
+    """没有颜色段时，识别直接跟在款式名后的尺寸，如雪花奇遇180*130。"""
+    if not isinstance(text, str) or _DELIMITER_RE.search(text):
+        return None
+    text = text.strip()
+    dimension = _DIMENSION_CLEAN_RE.search(text)
+    if not dimension or dimension.end() != len(text):
+        return None
+    style = text[:dimension.start()].strip()
+    if not style or style in _COLOR_NAMES:
+        return None
+    return style, "无颜色", re.sub(r"\s+", "", dimension.group())
+
+
 def _extract_style_name_from_spec(spec_text):
     if spec_text is None or not isinstance(spec_text, str):
         return "未知款式"
@@ -305,8 +319,12 @@ def transform_to_target_format(input_file, output_file, style_filter=None):
             qty = 0.0
         if qty <= 0:
             continue
-        style = _extract_style_name_from_spec(spec_text)
-        color = _extract_pure_color(spec_text)
+        compact = _parse_compact_spec(spec_text)
+        if compact:
+            style, color, _ = compact
+        else:
+            style = _extract_style_name_from_spec(spec_text)
+            color = _extract_pure_color(spec_text)
         if style == "未知款式":
             continue
         if not match_style(style, keywords):
@@ -394,6 +412,9 @@ def _parse_spec_ship(raw_value):
     raw_text = str(raw_value).strip()
     if not raw_text or raw_text == ".":
         return None
+    compact = _parse_compact_spec(raw_text)
+    if compact:
+        return compact
     parse_text = re.sub(
         r"\s*[-－–—]\s*(?=\d+(?:\.\d+)?\s*[*xX×]\s*\d+(?:\.\d+)?)",
         " ", raw_text,
@@ -546,6 +567,9 @@ def _parse_spec_refund(raw_value):
     if not raw_text or raw_text == ".":
         return None
 
+    compact = _parse_compact_spec(raw_text)
+    if compact:
+        return compact
     parse_text = re.sub(
         r"\s*[-－–—]\s*(?=\d+(?:\.\d+)?\s*[*xX×]\s*\d+(?:\.\d+)?)",
         " ", raw_text,
